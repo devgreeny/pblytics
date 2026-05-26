@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PBlytics</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500;600;700&family=Barlow+Condensed:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:     #080a0c;
+  --panel:  #0c0e12;
+  --border: #1c1f28;
+  --yellow: #f2c12e;
+  --green:  #00e06e;
+  --red:    #ff3d3d;
+  --orange: #ff8c42;
+  --text:   #c8ccd8;
+  --text2:  #55596a;
+  --text3:  #1e2128;
+  --sb:     145px;
+  --ch:     195px;
+  --num:    'Chakra Petch', monospace;
+  --lbl:    'Barlow Condensed', sans-serif;
+}
+
+html, body { height: 100%; overflow: hidden; background: var(--bg); font-family: var(--lbl); color: var(--text); }
+
+canvas#c {
+  position: fixed;
+  inset: 0;
+  width: 100%; height: 100%;
+  display: block;
+}
+
+/* ── Sidebar ─────────────────────────────────── */
+#sidebar {
+  position: fixed;
+  top: 0; left: 0; bottom: var(--ch);
+  width: var(--sb);
+  background: rgba(8,10,12,0.94);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  z-index: 20;
+}
+
+#sidebar-head {
+  padding: 16px 14px 10px;
+  border-bottom: 1px solid var(--border);
+}
+#sidebar-head .sh-name {
+  font-family: var(--num);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--yellow);
+  letter-spacing: 0.08em;
+}
+#sidebar-head .sh-sub {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--text2);
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+#shot-list { flex: 1; overflow-y: auto; }
+#shot-list::-webkit-scrollbar { width: 2px; }
+#shot-list::-webkit-scrollbar-thumb { background: var(--border); }
+
+.shot-item {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--text3);
+}
+.shot-item.latest { background: rgba(242,193,46,0.05); }
+
+.shot-bar { width: 3px; flex-shrink: 0; background: var(--text3); }
+.shot-bar.sq  { background: var(--green); }
+.shot-bar.off { background: var(--orange); }
+.shot-bar.bad { background: var(--red); }
+
+.shot-data { flex: 1; padding: 9px 10px; }
+.shot-speed {
+  font-family: var(--num);
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.shot-speed span { font-size: 9px; color: var(--text2); margin-left: 2px; }
+.shot-face { font-family: var(--num); font-size: 11px; color: var(--text2); margin-top: 3px; }
+
+#sidebar-empty { padding: 20px 14px; font-size: 10px; letter-spacing: 0.1em; color: var(--text3); text-transform: uppercase; }
+
+/* ── Floating face angle ─────────────────────── */
+#face-display {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(calc(-50% + var(--sb) / 2));
+  text-align: center;
+  z-index: 20;
+  pointer-events: none;
+}
+
+#face-num {
+  font-family: var(--num);
+  font-size: 80px;
+  font-weight: 200;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--text);
+  transition: color 0.2s;
+}
+
+#face-status {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text2);
+  margin-top: 2px;
+  transition: color 0.2s;
+}
+
+#speed-num {
+  font-family: var(--num);
+  font-size: 22px;
+  font-weight: 300;
+  color: var(--text2);
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+#speed-num span { font-size: 11px; }
+
+/* ── Top-right controls ──────────────────────── */
+#top-controls {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 20;
+}
+
+.s-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--red);
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+.s-dot.calibrating { background: var(--orange); box-shadow: 0 0 6px var(--orange); }
+.s-dot.live        { background: var(--green);  box-shadow: 0 0 8px var(--green); }
+
+#s-txt {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text2);
+}
+
+/* ── Buttons ─────────────────────────────────── */
+.tk-btn {
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: rgba(8,10,12,0.9);
+  color: var(--text);
+  font-family: var(--lbl);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 0 14px;
+  transition: border-color 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+.tk-btn:hover { border-color: var(--text2); color: #fff; }
+.tk-btn:disabled { opacity: 0.3; cursor: default; }
+.tk-btn-y { border-color: var(--yellow); color: var(--yellow); }
+.tk-btn-y:hover { background: rgba(242,193,46,0.08); }
+.tk-btn-r { border-color: var(--red); color: var(--red); }
+.tk-btn-r:hover { background: rgba(255,61,61,0.08); }
+.tk-btn-g { border-color: var(--green); color: var(--green); }
+
+/* ── Charts strip ────────────────────────────── */
+#charts {
+  position: fixed;
+  bottom: 0; left: var(--sb); right: 0;
+  height: var(--ch);
+  background: rgba(8,10,12,0.96);
+  border-top: 1px solid var(--border);
+  display: flex;
+  z-index: 20;
+}
+
+.chart-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 12px;
+  border-right: 1px solid var(--border);
+}
+.chart-panel:last-child { border-right: none; }
+
+.cp-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.cp-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text2);
+}
+
+.cp-val {
+  font-family: var(--num);
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-canvas {
+  flex: 1;
+  width: 100%;
+  border-radius: 3px;
+  display: block;
+}
+
+/* Bottom-left corner under sidebar */
+#charts-sb {
+  position: fixed;
+  bottom: 0; left: 0;
+  width: var(--sb);
+  height: var(--ch);
+  background: rgba(8,10,12,0.96);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  z-index: 20;
+}
+
+.peak-row {
+  text-align: center;
+}
+.peak-label { font-size: 8px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text2); }
+.peak-val { font-family: var(--num); font-size: 28px; font-weight: 300; font-variant-numeric: tabular-nums; color: var(--text); line-height: 1; }
+.peak-unit { font-size: 9px; color: var(--text2); }
+
+/* ── Recording badge ─────────────────────────── */
+#rec-badge {
+  position: fixed; top: 16px; left: 50%;
+  transform: translateX(calc(-50% + var(--sb) / 2));
+  display: none; align-items: center; gap: 6px;
+  padding: 5px 12px;
+  background: rgba(255,61,61,0.1);
+  border: 1px solid rgba(255,61,61,0.25);
+  border-radius: 2px;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.2em;
+  color: var(--red); z-index: 30;
+}
+#rec-badge.on { display: flex; }
+.rec-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--red); animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* ── Contact flash ───────────────────────────── */
+#contact-flash {
+  display: none; position: fixed; inset: 0;
+  align-items: center; justify-content: center;
+  pointer-events: none; z-index: 100;
+  background: rgba(0,0,0,0.65);
+}
+#contact-flash.on { display: flex; }
+#contact-inner {
+  text-align: center;
+  border: 1px solid var(--yellow);
+  background: rgba(8,10,12,0.97);
+  padding: 36px 64px;
+  animation: pop 0.14s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes pop { from{transform:scale(0.85);opacity:0} to{transform:scale(1);opacity:1} }
+#contact-label { font-size: 9px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: var(--yellow); margin-bottom: 10px; }
+#contact-angle { font-family: var(--num); font-size: 96px; font-weight: 200; font-variant-numeric: tabular-nums; letter-spacing: -0.04em; line-height: 1; color: #fff; }
+#contact-spd { font-family: var(--num); font-size: 22px; font-weight: 300; color: var(--text2); margin-top: 8px; }
+#contact-sub { font-size: 9px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text2); margin-top: 8px; }
+
+/* ── Overlays ────────────────────────────────── */
+.overlay {
+  display: none; position: fixed; inset: 0;
+  align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.82);
+  backdrop-filter: blur(8px);
+  z-index: 300;
+}
+.overlay.on { display: flex; }
+
+.ov-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 40px 44px;
+  max-width: 380px; width: 90%;
+  text-align: center;
+}
+
+.ov-title {
+  font-family: var(--num);
+  font-size: 13px; font-weight: 600;
+  letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--yellow); margin-bottom: 16px;
+}
+
+.ov-body { font-size: 15px; color: var(--text); line-height: 1.65; margin-bottom: 8px; }
+.ov-hint { font-size: 12px; color: var(--text2); line-height: 1.55; margin-bottom: 28px; }
+
+.ov-actions { display: flex; gap: 10px; justify-content: center; }
+.ov-actions .tk-btn { flex: 1; height: 40px; font-size: 11px; }
+
+.ov-input {
+  width: 100%;
+  height: 44px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  color: var(--text);
+  font-family: var(--num);
+  font-size: 18px;
+  font-weight: 400;
+  text-align: center;
+  letter-spacing: 0.06em;
+  margin-bottom: 24px;
+  outline: none;
+  padding: 0 12px;
+}
+.ov-input:focus { border-color: var(--yellow); }
+
+/* Alignment indicator */
+#align-ring {
+  width: 72px; height: 72px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  margin: 0 auto 20px;
+  display: flex; align-items: center; justify-content: center;
+  transition: border-color 0.3s;
+  position: relative;
+}
+#align-ring.close { border-color: var(--orange); }
+#align-ring.locked { border-color: var(--green); box-shadow: 0 0 16px rgba(0,224,110,0.3); }
+
+#align-pct {
+  font-family: var(--num);
+  font-size: 20px; font-weight: 500;
+  color: var(--text2);
+  transition: color 0.3s;
+}
+#align-ring.locked #align-pct { color: var(--green); }
+
+#align-status { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text2); margin-bottom: 16px; }
+
+/* Cal overlay */
+#cal-overlay {
+  display: none; position: fixed; inset: 0;
+  align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.75);
+  backdrop-filter: blur(6px); z-index: 200;
+}
+#cal-overlay.on { display: flex; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<!-- Sidebar: shot history -->
+<div id="sidebar">
+  <div id="sidebar-head">
+    <div class="sh-name" id="sb-name">PBlytics</div>
+    <div class="sh-sub">Shot history</div>
+  </div>
+  <div id="shot-list"></div>
+  <div id="sidebar-empty">No shots yet</div>
+</div>
+
+<!-- Bottom-left: peak stats -->
+<div id="charts-sb">
+  <div class="peak-row">
+    <div class="peak-label">Peak Speed</div>
+    <div class="peak-val" id="stat-peak">—</div>
+    <div class="peak-unit">mph</div>
+  </div>
+  <div class="peak-row">
+    <div class="peak-label">Last Contact</div>
+    <div class="peak-val" id="stat-contact" style="font-size:22px">—</div>
+    <div class="peak-unit">face angle</div>
+  </div>
+</div>
+
+<!-- Charts strip -->
+<div id="charts">
+  <div class="chart-panel">
+    <div class="cp-header">
+      <span class="cp-label">Swing Speed</span>
+      <span class="cp-val" id="gcur-speed" style="color:#f2c12e">— mph</span>
+    </div>
+    <canvas class="cp-canvas" id="g-speed"></canvas>
+  </div>
+  <div class="chart-panel">
+    <div class="cp-header">
+      <span class="cp-label">Face Angle</span>
+      <span class="cp-val" id="gcur-face" style="color:#00e06e">—°</span>
+    </div>
+    <canvas class="cp-canvas" id="g-face"></canvas>
+  </div>
+  <div class="chart-panel">
+    <div class="cp-header">
+      <span class="cp-label">Vibration</span>
+      <span class="cp-val" id="gcur-vib" style="color:#ff6b6b">— m/s²</span>
+    </div>
+    <canvas class="cp-canvas" id="g-vib"></canvas>
+  </div>
+</div>
+
+<!-- Floating face angle -->
+<div id="face-display">
+  <div id="face-num">—</div>
+  <div id="face-status">—</div>
+  <div id="speed-num">— <span>mph</span></div>
+</div>
+
+<!-- Top-right controls -->
+<div id="top-controls">
+  <div class="s-dot" id="s-dot"></div>
+  <span id="s-txt">Disconnected</span>
+  <button class="tk-btn tk-btn-y" id="connect-btn">Connect</button>
+  <button class="tk-btn" id="rec-btn" style="display:none" disabled>Record</button>
+  <button class="tk-btn tk-btn-r" id="stop-btn" style="display:none">Stop</button>
+  <button class="tk-btn" id="export-btn" style="display:none">Export</button>
+  <button class="tk-btn" id="manual-cal-btn" style="display:none">Reset Zero</button>
+</div>
+
+<div id="rec-badge"><div class="rec-dot"></div>REC</div>
+
+<!-- Contact flash -->
+<div id="contact-flash">
+  <div id="contact-inner">
+    <div id="contact-label">Ball Contact</div>
+    <div id="contact-angle">—</div>
+    <div id="contact-spd">—</div>
+    <div id="contact-sub">Face Angle at Impact</div>
+  </div>
+</div>
+
+<!-- Onboarding overlay -->
+<div class="overlay" id="onboarding-overlay">
+  <div class="ov-card">
+    <div class="ov-title">Welcome to PBlytics</div>
+    <div class="ov-body">What's your name?</div>
+    <div class="ov-hint">We'll save your serve position and settings.</div>
+    <input class="ov-input" id="name-input" placeholder="Your name" maxlength="20" autocomplete="off">
+    <div class="ov-actions">
+      <button class="tk-btn tk-btn-y" id="name-confirm">Get Started</button>
+    </div>
+  </div>
+</div>
+
+<!-- Save serve position overlay (first connect) -->
+<div class="overlay" id="save-serve-overlay">
+  <div class="ov-card">
+    <div class="ov-title">Set Your Serve Position</div>
+    <div class="ov-body">Face the net. Paddle face toward the net, breadboard facing you, bottom edge parallel with the ground.</div>
+    <div class="ov-hint">Hold still — we'll lock in your position automatically.</div>
+    <div id="align-ring"><span id="align-pct">—</span></div>
+    <div id="align-status">Waiting...</div>
+    <div class="ov-actions">
+      <button class="tk-btn" id="skip-serve">Skip</button>
+    </div>
+  </div>
+</div>
+
+<!-- Session align overlay (subsequent connects) -->
+<div class="overlay" id="align-overlay">
+  <div class="ov-card">
+    <div class="ov-title" id="align-title">Get Into Serve Position</div>
+    <div class="ov-body" id="align-body">Face the net. Paddle face toward the net, breadboard facing you, bottom edge parallel with the ground.</div>
+    <div class="ov-hint">Hold still — we'll detect when you're aligned.</div>
+    <div id="align-ring2" style="width:72px;height:72px;border-radius:50%;border:2px solid var(--border);margin:0 auto 20px;display:flex;align-items:center;justify-content:center;transition:border-color 0.3s;">
+      <span id="align-pct2" style="font-family:var(--num);font-size:20px;font-weight:500;color:var(--text2);">—</span>
+    </div>
+    <div id="align-status2" style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:var(--text2);margin-bottom:16px;">Waiting...</div>
+    <div class="ov-actions">
+      <button class="tk-btn" id="align-skip">Skip</button>
+      <button class="tk-btn tk-btn-y" id="align-manual">Set Zero Now</button>
+    </div>
+  </div>
+</div>
+
+<!-- Manual reset zero modal -->
+<div id="cal-overlay">
+  <div class="ov-card" style="background:var(--panel);border:1px solid var(--border);padding:36px 40px;max-width:340px;width:90%;text-align:center;">
+    <div class="ov-title">Reset Zero</div>
+    <div class="ov-body">Face toward net, breadboard facing you, bottom edge level. Then confirm.</div>
+    <div style="margin-bottom:28px"></div>
+    <div class="ov-actions">
+      <button class="tk-btn" id="cal-cancel">Cancel</button>
+      <button class="tk-btn tk-btn-y" id="cal-confirm">Set Zero</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// ── Profile ───────────────────────────────────────────────────────────
+let profile = JSON.parse(localStorage.getItem('paddletrack_profile') || 'null');
+
+function saveProfile() {
+  localStorage.setItem('paddletrack_profile', JSON.stringify(profile));
+}
+
+// ── Scene ─────────────────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x080a0c);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 60);
+camera.position.set(0, 0.3, 6.5);
+camera.lookAt(0, -0.5, 0);
+
+const controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 2;
+controls.maxDistance = 12;
+controls.target.set(0, -0.5, 0);
+
+scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+sun.position.set(3, 8, 5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+scene.add(sun);
+const fillLight = new THREE.DirectionalLight(0x8090c0, 0.5);
+fillLight.position.set(-4, 1, -2);
+scene.add(fillLight);
+
+const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({ opacity: 0.18 }));
+shadowFloor.rotation.x = -Math.PI / 2;
+shadowFloor.position.y = -2.6;
+shadowFloor.receiveShadow = true;
+scene.add(shadowFloor);
+
+const MAT = {
+  edge:   new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.85, metalness: 0.1 }),
+  face:   new THREE.MeshStandardMaterial({ color: 0x1952a0, roughness: 0.38, metalness: 0.06 }),
+  surf:   new THREE.MeshStandardMaterial({ color: 0x2e72d2, roughness: 0.55, metalness: 0.03 }),
+  handle: new THREE.MeshStandardMaterial({ color: 0x181010, roughness: 0.92 }),
+  grip:   new THREE.MeshStandardMaterial({ color: 0x0e0e0e, roughness: 1.0 }),
+  ghost:  new THREE.LineBasicMaterial({ color: 0xf2c12e, transparent: true, opacity: 0 }),
+  bread:  new THREE.MeshStandardMaterial({ color: 0xf2edda, roughness: 0.75 }),
+  esp32:  new THREE.MeshStandardMaterial({ color: 0x1a3d7a, roughness: 0.55, metalness: 0.15 }),
+};
+
+function buildPaddle(g) {
+  const add = m => { m.castShadow = true; g.add(m); };
+  add(new THREE.Mesh(new THREE.BoxGeometry(1.10, 1.30, 0.055), MAT.edge));
+  add(new THREE.Mesh(new THREE.BoxGeometry(1.04, 1.24, 0.036), MAT.face));
+  const surf = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.14, 0.008), MAT.surf);
+  surf.position.z = 0.022; g.add(surf);
+  const throat = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.15, 0.16, 8), MAT.handle);
+  throat.position.y = -0.73; add(throat);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.10, 0.80, 12), MAT.handle);
+  handle.position.y = -1.21; add(handle);
+  for (let i = 0; i < 4; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.096, 0.012, 6, 14), i%2===0 ? MAT.grip : MAT.handle);
+    ring.rotation.x = Math.PI/2; ring.position.y = -0.88 - i*0.17; g.add(ring);
+  }
+  const butt = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.05, 12), MAT.edge);
+  butt.position.y = -1.635; add(butt);
+  const bb = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.20, 0.014), MAT.bread);
+  bb.position.set(0, 0.20, -0.027); g.add(bb);
+  const esp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.010), MAT.esp32);
+  esp.position.set(0, -0.05, -0.027); g.add(esp);
+}
+
+function buildGhost(g) {
+  const addE = (geo, y=0) => {
+    const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo), MAT.ghost);
+    l.position.y = y; g.add(l);
+  };
+  addE(new THREE.BoxGeometry(1.10, 1.30, 0.055));
+  addE(new THREE.CylinderGeometry(0.10, 0.15, 0.16, 8), -0.73);
+  addE(new THREE.CylinderGeometry(0.085, 0.10, 0.80, 10), -1.21);
+  addE(new THREE.CylinderGeometry(0.11, 0.09, 0.05, 10), -1.635);
+}
+
+const CALIB_ROT = new THREE.Euler(0, Math.PI, 0);
+const CALIB_Q   = new THREE.Quaternion().setFromEuler(CALIB_ROT);
+
+const calibOrient = new THREE.Group();
+calibOrient.rotation.copy(CALIB_ROT);
+scene.add(calibOrient);
+
+const anglesGroup = new THREE.Group();
+calibOrient.add(anglesGroup);
+buildPaddle(anglesGroup);
+
+const ghostOrient = new THREE.Group();
+ghostOrient.rotation.copy(CALIB_ROT);
+scene.add(ghostOrient);
+buildGhost(ghostOrient);
+
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  document.querySelectorAll('.cp-canvas').forEach(c => { c.width = c.offsetWidth; c.height = c.offsetHeight; });
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── State ─────────────────────────────────────────────────────────────
+const orientQ = new THREE.Quaternion();
+let rateX = 0, rateY = 0, rateZ = 0;
+let lastT = null, streamStart = null, isLive = false, port = null;
+let recording = false, recordFrames = [], recStartT = null;
+const DEG2RAD = Math.PI / 180;
+const ARM_M = 0.38;
+
+let currentFaceAngle = 0, currentSpeed = 0, peakSpeed = 0;
+let lastContactAngle = null;
+
+// Serve position alignment state
+let alignMode   = null; // 'save' | 'match' | null
+let alignCount  = 0;
+const ALIGN_FRAMES_NEEDED = 150; // 1.5s at 100Hz
+const ALIGN_DOT_THRESHOLD = 0.97;
+
+// Impact detection
+const ACC_ROLLING_SIZE = 50;
+const IMPACT_RATIO     = 1.5;
+const IMPACT_ABS_MIN   = 3.0;
+const IMPACT_COOLDOWN  = 800;
+let accRolling = [], lastImpactTime = 0, contactFlashTimer = null;
+
+// Serve stability tracking (for save mode)
+let serveAccSamples = [];
+const SERVE_STABLE_FRAMES = 150;
+let serveStableCount = 0;
+let lastServeAcc = null;
+
+// Graph data
+const GRAPH_POINTS = 300;
+const GRAPH_RATE   = 100;
+let graphSpeedData = [], graphFaceData = [], graphVibData = [];
+let lastGraphSample = 0;
+
+// Shot history
+const shots = [];
+
+// ── Onboarding ────────────────────────────────────────────────────────
+function initUI() {
+  if (profile) {
+    document.getElementById('sb-name').textContent = profile.name || 'PBlytics';
+  } else {
+    document.getElementById('onboarding-overlay').classList.add('on');
+  }
+}
+
+document.getElementById('name-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('name-confirm').click();
+});
+
+document.getElementById('name-confirm').addEventListener('click', () => {
+  const name = document.getElementById('name-input').value.trim();
+  if (!name) return;
+  profile = { name, serveGravity: null };
+  saveProfile();
+  document.getElementById('sb-name').textContent = name;
+  document.getElementById('onboarding-overlay').classList.remove('on');
+});
+
+// ── Web Serial ────────────────────────────────────────────────────────
+document.getElementById('connect-btn').addEventListener('click', async () => {
+  if (port) {
+    port.__closing = true;
+    try { await port.close(); } catch (_) {}
+    return;
+  }
+  if (!navigator.serial) {
+    setStatus('disconnected');
+    document.getElementById('s-txt').textContent = 'Chrome only';
+    return;
+  }
+  try {
+    port = await navigator.serial.requestPort();
+  } catch (e) {
+    port = null;
+    // user cancelled — no feedback needed
+    return;
+  }
+  try {
+    await port.open({ baudRate: 115200 });
+  } catch (e) {
+    port = null;
+    document.getElementById('s-txt').textContent = 'Port busy — close Serial Monitor';
+    return;
+  }
+  const btn = document.getElementById('connect-btn');
+  btn.textContent = 'Disconnect';
+  btn.classList.remove('tk-btn-y');
+  btn.classList.add('tk-btn-r');
+  setStatus('connecting');
+  readLoop();
+});
+
+async function readLoop() {
+  const reader = port.readable.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) !== -1) {
+        const line = buf.slice(0, nl).replace(/\r$/, '').trim();
+        buf = buf.slice(nl + 1);
+        if (line) handleLine(line);
+      }
+    }
+  } catch(e) { if (!port.__closing) console.warn(e); }
+  finally {
+    try { reader.releaseLock(); } catch(_) {}
+    port = null; isLive = false; alignMode = null;
+    setStatus('disconnected');
+    const btn = document.getElementById('connect-btn');
+    btn.textContent = 'Connect';
+    btn.classList.add('tk-btn-y');
+    btn.classList.remove('tk-btn-r');
+    document.getElementById('rec-btn').style.display = 'none';
+    document.getElementById('manual-cal-btn').style.display = 'none';
+    MAT.ghost.opacity = 0;
+    if (recording) stopRecording();
+  }
+}
+
+function handleLine(line) {
+  if (line === 'CALIBRATING') { setStatus('calibrating'); return; }
+  if (line === 'READY') { goLive(); return; }
+
+  const p = line.split(',');
+  if (p.length < 4) return;
+  const t  = parseInt(p[0]);
+  let gx   = parseFloat(p[1]);
+  let gy   = parseFloat(p[2]);
+  let gz   = parseFloat(p[3]);
+  const ax = parseFloat(p[4]) || 0;
+  const ay = parseFloat(p[5]) || 0;
+  const az = parseFloat(p[6]) || 0;
+  if ([t, gx, gy, gz].some(isNaN)) return;
+  if (!isLive) goLive();
+
+  const accMag = Math.sqrt(ax*ax + ay*ay + az*az);
+
+  // ── Alignment logic ───────────────────────────────────────────────
+  if (alignMode === 'save') {
+    // Detect stable position to save as serve reference
+    const norm = { x: ax/accMag, y: ay/accMag, z: az/accMag };
+    if (lastServeAcc) {
+      const dot = norm.x*lastServeAcc.x + norm.y*lastServeAcc.y + norm.z*lastServeAcc.z;
+      const stable = dot > 0.999; // very stable
+      if (stable) {
+        serveStableCount++;
+      } else {
+        serveStableCount = 0;
+      }
+      // Show progress
+      const pct = Math.round((serveStableCount / SERVE_STABLE_FRAMES) * 100);
+      updateAlignUI('save', pct);
+      if (serveStableCount >= SERVE_STABLE_FRAMES) {
+        // Save gravity vector
+        profile.serveGravity = { x: ax/accMag, y: ay/accMag, z: az/accMag };
+        saveProfile();
+        completeAlignment();
+      }
+    }
+    lastServeAcc = norm;
+  } else if (alignMode === 'match') {
+    // Check if current acc direction matches saved serve position
+    const sg = profile.serveGravity;
+    const dot = (ax/accMag)*sg.x + (ay/accMag)*sg.y + (az/accMag)*sg.z;
+    const pct = Math.round(Math.max(0, (dot - 0.9) / (ALIGN_DOT_THRESHOLD - 0.9)) * 100);
+    updateAlignUI('match', Math.min(100, pct));
+    if (dot > ALIGN_DOT_THRESHOLD) {
+      alignCount++;
+      if (alignCount >= 30) completeAlignment();
+    } else {
+      alignCount = 0;
+    }
+  }
+
+  // ── Impact detection ──────────────────────────────────────────────
+  accRolling.push(accMag);
+  if (accRolling.length > ACC_ROLLING_SIZE) accRolling.shift();
+
+  if (accRolling.length >= 10 && isLive && !alignMode) {
+    const baseline = accRolling.slice(0, -3).reduce((a, b) => a + b, 0) / (accRolling.length - 3);
+    const now = Date.now();
+    if (accMag > baseline * IMPACT_RATIO && accMag - baseline > IMPACT_ABS_MIN && now - lastImpactTime > IMPACT_COOLDOWN) {
+      lastImpactTime = now;
+      triggerContact(currentFaceAngle, currentSpeed);
+    }
+  }
+
+  // ── Graph data ────────────────────────────────────────────────────
+  const now2 = Date.now();
+  if (now2 - lastGraphSample > GRAPH_RATE && isLive && !alignMode) {
+    lastGraphSample = now2;
+    const spd = Math.sqrt(gx*gx + gy*gy + gz*gz) * Math.PI / 180 * ARM_M * 2.237;
+    graphSpeedData.push(spd);
+    graphFaceData.push(currentFaceAngle);
+    graphVibData.push(accMag);
+    if (graphSpeedData.length > GRAPH_POINTS) graphSpeedData.shift();
+    if (graphFaceData.length  > GRAPH_POINTS) graphFaceData.shift();
+    if (graphVibData.length   > GRAPH_POINTS) graphVibData.shift();
+  }
+
+  // ── Quaternion integration ────────────────────────────────────────
+  if (lastT !== null && !alignMode) {
+    const dt = (t - lastT) / 1000;
+    if (dt > 0 && dt < 5.0) {
+      const DZ = 2.0;
+      if (Math.abs(gx) < DZ) gx = 0;
+      if (Math.abs(gy) < DZ) gy = 0;
+      if (Math.abs(gz) < DZ) gz = 0;
+      if (gx !== 0 || gy !== 0 || gz !== 0) {
+        const wx = -gx * DEG2RAD;
+        const wy = +gy * DEG2RAD;
+        const wz = -gz * DEG2RAD;
+        const mag = Math.sqrt(wx*wx + wy*wy + wz*wz);
+        if (mag > 1e-6) {
+          const dq = new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(wx/mag, wy/mag, wz/mag), mag * dt
+          );
+          orientQ.multiply(dq);
+        }
+      }
+    }
+  }
+  lastT = t;
+  rateX = gx; rateY = gy; rateZ = gz;
+
+  if (recording) {
+    if (recStartT === null) recStartT = t;
+    recordFrames.push({ t: t - recStartT, gx, gy, gz });
+  }
+}
+
+// ── Alignment flow ────────────────────────────────────────────────────
+function startAlignmentFlow() {
+  if (!profile) return; // wait for onboarding
+  if (!profile.serveGravity) {
+    // First time — save serve position
+    alignMode = 'save';
+    serveStableCount = 0;
+    lastServeAcc = null;
+    MAT.ghost.opacity = 0.7;
+    document.getElementById('save-serve-overlay').classList.add('on');
+  } else {
+    // Return user — match to saved position
+    alignMode = 'match';
+    alignCount = 0;
+    MAT.ghost.opacity = 0.7;
+    document.getElementById('align-overlay').classList.add('on');
+  }
+}
+
+function updateAlignUI(mode, pct) {
+  if (mode === 'save') {
+    const ring = document.getElementById('align-ring');
+    document.getElementById('align-pct').textContent = pct + '%';
+    ring.className = pct > 80 ? 'close' : '';
+    if (pct >= 100) ring.className = 'locked';
+    document.getElementById('align-status').textContent = pct < 100 ? 'Hold still...' : 'Locked!';
+  } else {
+    const ring = document.getElementById('align-ring2');
+    document.getElementById('align-pct2').textContent = pct + '%';
+    ring.style.borderColor = pct > 80 ? 'var(--orange)' : pct >= 100 ? 'var(--green)' : 'var(--border)';
+    if (pct >= 100) ring.style.borderColor = 'var(--green)';
+    document.getElementById('align-status2').textContent = pct < 100 ? 'Aligning...' : 'Locked!';
+  }
+}
+
+function completeAlignment() {
+  alignMode = null;
+  orientQ.set(0, 0, 0, 1);
+  lastT = null;
+  MAT.ghost.opacity = 0;
+  document.getElementById('save-serve-overlay').classList.remove('on');
+  document.getElementById('align-overlay').classList.remove('on');
+  document.getElementById('rec-btn').style.display = '';
+  document.getElementById('manual-cal-btn').style.display = '';
+}
+
+document.getElementById('skip-serve').addEventListener('click', () => {
+  alignMode = null;
+  MAT.ghost.opacity = 0;
+  document.getElementById('save-serve-overlay').classList.remove('on');
+  document.getElementById('rec-btn').style.display = '';
+  document.getElementById('manual-cal-btn').style.display = '';
+});
+
+document.getElementById('align-skip').addEventListener('click', () => {
+  alignMode = null;
+  MAT.ghost.opacity = 0;
+  document.getElementById('align-overlay').classList.remove('on');
+  document.getElementById('rec-btn').style.display = '';
+  document.getElementById('manual-cal-btn').style.display = '';
+});
+
+document.getElementById('align-manual').addEventListener('click', () => {
+  orientQ.set(0, 0, 0, 1);
+  lastT = null;
+  alignMode = null;
+  MAT.ghost.opacity = 0;
+  document.getElementById('align-overlay').classList.remove('on');
+  document.getElementById('rec-btn').style.display = '';
+  document.getElementById('manual-cal-btn').style.display = '';
+});
+
+// Manual reset zero
+document.getElementById('manual-cal-btn').addEventListener('click', () => {
+  document.getElementById('cal-overlay').classList.add('on');
+});
+document.getElementById('cal-confirm').addEventListener('click', () => {
+  orientQ.set(0, 0, 0, 1);
+  lastT = null;
+  document.getElementById('cal-overlay').classList.remove('on');
+});
+document.getElementById('cal-cancel').addEventListener('click', () => {
+  document.getElementById('cal-overlay').classList.remove('on');
+});
+
+// ── Status / goLive ───────────────────────────────────────────────────
+function goLive() {
+  setStatus('live');
+  if (!streamStart) streamStart = Date.now();
+  startAlignmentFlow();
+}
+
+function setStatus(state) {
+  const dot = document.getElementById('s-dot');
+  const txt = document.getElementById('s-txt');
+  dot.className = 's-dot';
+  switch(state) {
+    case 'disconnected': txt.textContent = 'Disconnected'; isLive = false; break;
+    case 'connecting':   txt.textContent = 'Connecting...'; break;
+    case 'calibrating':  dot.classList.add('calibrating'); txt.textContent = 'Calibrating'; break;
+    case 'live':         dot.classList.add('live'); txt.textContent = 'Live'; isLive = true; break;
+  }
+}
+setStatus('disconnected');
+
+// ── Recording ─────────────────────────────────────────────────────────
+document.getElementById('rec-btn').addEventListener('click', () => {
+  recording = true; recordFrames = []; recStartT = null; peakSpeed = 0;
+  document.getElementById('rec-btn').style.display = 'none';
+  document.getElementById('stop-btn').style.display = '';
+  document.getElementById('export-btn').style.display = 'none';
+  document.getElementById('rec-badge').classList.add('on');
+});
+document.getElementById('stop-btn').addEventListener('click', stopRecording);
+function stopRecording() {
+  recording = false;
+  document.getElementById('stop-btn').style.display = 'none';
+  document.getElementById('rec-btn').style.display = '';
+  document.getElementById('rec-badge').classList.remove('on');
+  if (recordFrames.length) document.getElementById('export-btn').style.display = '';
+}
+document.getElementById('export-btn').addEventListener('click', () => {
+  if (!recordFrames.length) return;
+  const rows = ['time_ms,gx_dps,gy_dps,gz_dps', ...recordFrames.map(f => `${f.t},${f.gx.toFixed(4)},${f.gy.toFixed(4)},${f.gz.toFixed(4)}`)];
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: `swing_${Date.now()}.csv` });
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+});
+
+// ── Contact / shots ───────────────────────────────────────────────────
+function triggerContact(angle, speed) {
+  lastContactAngle = angle;
+  addShot(speed, angle);
+  document.getElementById('contact-angle').textContent = (angle >= 0 ? '+' : '') + angle.toFixed(1) + '°';
+  document.getElementById('contact-spd').textContent = speed.toFixed(1) + ' mph';
+  document.getElementById('stat-contact').textContent = (angle >= 0 ? '+' : '') + angle.toFixed(1) + '°';
+  const flash = document.getElementById('contact-flash');
+  flash.classList.add('on');
+  clearTimeout(contactFlashTimer);
+  contactFlashTimer = setTimeout(() => flash.classList.remove('on'), 1800);
+}
+
+function addShot(speed, faceAngle) {
+  shots.unshift({ speed, faceAngle });
+  if (shots.length > 20) shots.pop();
+  renderShotList();
+}
+
+function renderShotList() {
+  const list = document.getElementById('shot-list');
+  const empty = document.getElementById('sidebar-empty');
+  if (!shots.length) { empty.style.display = ''; list.innerHTML = ''; return; }
+  empty.style.display = 'none';
+  list.innerHTML = shots.map((s, i) => {
+    const abs = Math.abs(s.faceAngle);
+    const barCls = abs < 3 ? 'sq' : abs < 10 ? 'off' : 'bad';
+    return `<div class="shot-item ${i===0?'latest':''}">
+      <div class="shot-bar ${barCls}"></div>
+      <div class="shot-data">
+        <div class="shot-speed">${s.speed.toFixed(1)}<span>mph</span></div>
+        <div class="shot-face">${(s.faceAngle>=0?'+':'')}${s.faceAngle.toFixed(1)}° face</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Graph drawing ─────────────────────────────────────────────────────
+function drawGraph(canvasEl, data, color, forceMin) {
+  const ctx = canvasEl.getContext('2d');
+  const w = canvasEl.width, h = canvasEl.height;
+  if (!w || !h) return;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#080a0c';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = '#1a1d24';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = h * i / 4;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  if (data.length < 2) return;
+  let dmin = forceMin !== undefined ? forceMin : Math.min(...data);
+  let dmax = Math.max(...data);
+  if (dmax - dmin < 1) { dmin -= 1; dmax += 1; }
+  const pad = (dmax - dmin) * 0.12;
+  dmin -= pad; dmax += pad;
+
+  if (dmin < 0 && dmax > 0) {
+    const zy = h - (-dmin / (dmax - dmin)) * h;
+    ctx.strokeStyle = '#2e3240'; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(0, zy); ctx.lineTo(w, zy); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = (i / (GRAPH_POINTS - 1)) * w;
+    const y = h - ((v - dmin) / (dmax - dmin)) * h;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  const lx = ((data.length - 1) / (GRAPH_POINTS - 1)) * w;
+  const zy2 = h - (Math.max(dmin, 0) - dmin) / (dmax - dmin) * h;
+  ctx.lineTo(lx, zy2); ctx.lineTo(0, zy2); ctx.closePath();
+  ctx.fillStyle = color + '18'; ctx.fill();
+}
+
+// ── Animation loop ────────────────────────────────────────────────────
+function tick() {
+  requestAnimationFrame(tick);
+  anglesGroup.quaternion.copy(orientQ);
+
+  const worldFace = new THREE.Vector3(0, 0, 1).applyQuaternion(orientQ).applyQuaternion(CALIB_Q);
+  const faceAngle = Math.atan2(worldFace.x, -worldFace.z) * (180 / Math.PI);
+  currentFaceAngle = faceAngle;
+
+  const angVelRad = Math.sqrt(rateX*rateX + rateY*rateY + rateZ*rateZ) * Math.PI / 180;
+  const speedMph  = angVelRad * ARM_M * 2.237;
+  currentSpeed = speedMph;
+  if (isLive && !alignMode && speedMph > peakSpeed) peakSpeed = speedMph;
+
+  // Floating display
+  const faceEl   = document.getElementById('face-num');
+  const statEl   = document.getElementById('face-status');
+  const speedEl  = document.getElementById('speed-num');
+
+  if (isLive && !alignMode) {
+    faceEl.textContent  = (faceAngle >= 0 ? '+' : '') + faceAngle.toFixed(1) + '°';
+    speedEl.innerHTML   = speedMph.toFixed(1) + ' <span>mph</span>';
+    const abs = Math.abs(faceAngle);
+    if (abs < 3) {
+      faceEl.style.color  = 'var(--green)';
+      statEl.style.color  = 'var(--green)';
+      statEl.textContent  = 'Square';
+    } else if (faceAngle > 0) {
+      faceEl.style.color  = abs > 10 ? 'var(--red)' : 'var(--orange)';
+      statEl.style.color  = abs > 10 ? 'var(--red)' : 'var(--orange)';
+      statEl.textContent  = 'Open';
+    } else {
+      faceEl.style.color  = abs > 10 ? 'var(--red)' : 'var(--orange)';
+      statEl.style.color  = abs > 10 ? 'var(--red)' : 'var(--orange)';
+      statEl.textContent  = 'Closed';
+    }
+  } else {
+    faceEl.textContent = '—'; faceEl.style.color = 'var(--text)';
+    statEl.textContent = '—'; statEl.style.color = 'var(--text2)';
+    speedEl.innerHTML  = '— <span>mph</span>';
+  }
+
+  document.getElementById('stat-peak').textContent = peakSpeed > 0 ? peakSpeed.toFixed(1) : '—';
+  document.getElementById('gcur-speed').textContent = isLive ? speedMph.toFixed(1) + ' mph' : '—';
+  document.getElementById('gcur-face').textContent  = isLive ? (faceAngle>=0?'+':'') + faceAngle.toFixed(1) + '°' : '—';
+
+  // Draw charts
+  const gs = document.getElementById('g-speed');
+  const gf = document.getElementById('g-face');
+  const gv = document.getElementById('g-vib');
+  if (gs.width !== gs.offsetWidth) { gs.width = gs.offsetWidth; gs.height = gs.offsetHeight; }
+  if (gf.width !== gf.offsetWidth) { gf.width = gf.offsetWidth; gf.height = gf.offsetHeight; }
+  if (gv.width !== gv.offsetWidth) { gv.width = gv.offsetWidth; gv.height = gv.offsetHeight; }
+
+  drawGraph(gs, graphSpeedData, '#f2c12e', 0);
+  drawGraph(gf, graphFaceData,  '#00e06e');
+  drawGraph(gv, graphVibData,   '#ff6b6b', 0);
+
+  if (graphVibData.length) {
+    document.getElementById('gcur-vib').textContent = graphVibData[graphVibData.length-1].toFixed(2) + ' m/s²';
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────
+initUI();
+tick();
+</script>
+</body>
+</html>
