@@ -430,8 +430,8 @@ canvas#c {
   </div>
   <div class="chart-panel">
     <div class="cp-header">
-      <span class="cp-label">Vibration</span>
-      <span class="cp-val" id="gcur-vib" style="color:#ff6b6b">— m/s²</span>
+      <span class="cp-label">Impact (peak Δaccel)</span>
+      <span class="cp-val" id="gcur-vib" style="color:#ff6b6b;cursor:pointer" title="tap to reset max">max — m/s²</span>
     </div>
     <canvas class="cp-canvas" id="g-vib"></canvas>
   </div>
@@ -657,12 +657,14 @@ let alignCount  = 0;
 const ALIGN_FRAMES_NEEDED = 150; // 1.5s at 100Hz
 const ALIGN_DOT_THRESHOLD = 0.97;
 
-// Impact detection
-const ACC_ROLLING_SIZE = 50;
-const IMPACT_RATIO     = 1.5;
-const IMPACT_ABS_MIN   = 3.0;
-const IMPACT_COOLDOWN  = 800;
-let accRolling = [], lastImpactTime = 0, contactFlashTimer = null;
+// Impact detection — a ball strike is a sharp transient (large jerk),
+// a swing is smooth (large magnitude but low jerk). Key on jerk, not magnitude.
+const JERK_THRESHOLD   = 12;   // m/s² per sample — swing floor ~5, ball hits ~34
+const SPEED_GATE       = 4;    // mph — court movement ~2-4, real swing ~10+
+const IMPACT_COOLDOWN  = 400;  // ms between accepted hits
+let prevAccMag = null, lastImpactTime = 0, contactFlashTimer = null;
+let jerkPeak = 0;              // max |jerk| since last graph sample, for the meter
+let jerkMax = 0;              // peak-hold, for tuning the threshold
 
 // Serve stability tracking (for save mode)
 let serveAccSamples = [];
@@ -721,7 +723,7 @@ document.getElementById('connect-btn').addEventListener('click', async () => {
     return;
   }
   try {
-    await port.open({ baudRate: 115200 });
+    await port.open({ baudRate: 500000 });
   } catch (e) {
     port = null;
     document.getElementById('s-txt').textContent = 'Port busy — close Serial Monitor';
@@ -822,14 +824,15 @@ function handleLine(line) {
     }
   }
 
-  // ── Impact detection ──────────────────────────────────────────────
-  accRolling.push(accMag);
-  if (accRolling.length > ACC_ROLLING_SIZE) accRolling.shift();
+  // ── Impact detection (sharp transient = ball strike) ──────────────
+  const jerk = prevAccMag === null ? 0 : Math.abs(accMag - prevAccMag);
+  prevAccMag = accMag;
+  if (jerk > jerkPeak) jerkPeak = jerk;
+  if (jerk > jerkMax) jerkMax = jerk;
 
-  if (accRolling.length >= 10 && isLive && !alignMode) {
-    const baseline = accRolling.slice(0, -3).reduce((a, b) => a + b, 0) / (accRolling.length - 3);
+  if (isLive && !alignMode) {
     const now = Date.now();
-    if (accMag > baseline * IMPACT_RATIO && accMag - baseline > IMPACT_ABS_MIN && now - lastImpactTime > IMPACT_COOLDOWN) {
+    if (jerk > JERK_THRESHOLD && currentSpeed > SPEED_GATE && now - lastImpactTime > IMPACT_COOLDOWN) {
       lastImpactTime = now;
       triggerContact(currentFaceAngle, currentSpeed);
     }
@@ -842,7 +845,8 @@ function handleLine(line) {
     const spd = Math.sqrt(gx*gx + gy*gy + gz*gz) * Math.PI / 180 * ARM_M * 2.237;
     graphSpeedData.push(spd);
     graphFaceData.push(currentFaceAngle);
-    graphVibData.push(accMag);
+    graphVibData.push(jerkPeak);
+    jerkPeak = 0;
     if (graphSpeedData.length > GRAPH_POINTS) graphSpeedData.shift();
     if (graphFaceData.length  > GRAPH_POINTS) graphFaceData.shift();
     if (graphVibData.length   > GRAPH_POINTS) graphVibData.shift();
@@ -1149,13 +1153,13 @@ function tick() {
   drawGraph(gf, graphFaceData,  '#00e06e');
   drawGraph(gv, graphVibData,   '#ff6b6b', 0);
 
-  if (graphVibData.length) {
-    document.getElementById('gcur-vib').textContent = graphVibData[graphVibData.length-1].toFixed(2) + ' m/s²';
-  }
+  document.getElementById('gcur-vib').textContent = 'max ' + jerkMax.toFixed(1) + ' m/s²';
 
   controls.update();
   renderer.render(scene, camera);
 }
+
+document.getElementById('gcur-vib').addEventListener('click', () => { jerkMax = 0; });
 
 // ── Init ──────────────────────────────────────────────────────────────
 initUI();

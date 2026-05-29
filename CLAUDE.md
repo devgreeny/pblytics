@@ -1,4 +1,4 @@
-# Paddle Tracker
+# PBlytics
 
 Pickleball swing sensor — real-time 3D paddle orientation in the browser.
 

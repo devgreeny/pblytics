@@ -7,8 +7,9 @@ Adafruit_MPU6050 mpu;
 float offX, offY, offZ;
 
 void setup() {
-  Serial.begin(115200);
+  Serial.begin(500000);
   Wire.begin(21, 22);
+  Wire.setClock(400000);
 
   if (!mpu.begin(0x68)) {
     Serial.println("MPU6050 not found");
@@ -17,7 +18,8 @@ void setup() {
 
   mpu.setGyroRange(MPU6050_RANGE_2000_DEG);
   mpu.setAccelerometerRange(MPU6050_RANGE_16_G);
-  mpu.setFilterBandwidth(MPU6050_BAND_44_HZ);
+  // Widest bandwidth — preserve the sharp ball-impact transient (was 44 Hz, which flattened soft hits)
+  mpu.setFilterBandwidth(MPU6050_BAND_260_HZ);
   delay(100);
 
   // Bias calibration — hold paddle still
@@ -55,5 +57,5 @@ void loop() {
   Serial.print(accel.acceleration.y, 4);          Serial.print(',');
   Serial.println(accel.acceleration.z, 4);
 
-  delay(10);
+  // No delay — sample as fast as I2C + serial allow (~400-500 Hz) to catch the impact peak
 }
